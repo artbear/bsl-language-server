@@ -1,0 +1,1208 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Правило #46. Контекстные серверные вызовы в событиях формы</title>
+  <style>
+:root { color-scheme: light; --ink: #182331; --muted: #46586d; --line: #ccd8e5;
+        --wash: #edf3f9; --paper: #fff; --link: #174f97; --green: #146049; --amber: #784d11; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f9fc; color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 1080px; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+header { border-bottom: 2px solid var(--line); padding-bottom: 1rem; }
+h1 { max-width: 850px; margin: 0 0 1rem; font-size: clamp(1.9rem, 4.4vw, 3rem); line-height: 1.09; letter-spacing: -.025em; }
+h2 { margin: 0 0 .75rem; font-size: clamp(1.35rem, 2.4vw, 1.75rem); line-height: 1.22; }
+h3 { margin: 0 0 .45rem; font-size: 1.13rem; }
+p { margin: .5rem 0 .85rem; }
+section { padding: 1.3rem 0; border-bottom: 1px solid var(--line); }
+section:last-child { border-bottom: 0; }
+nav { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .85rem 0 .3rem; }
+a { color: var(--link); text-underline-offset: .15em; overflow-wrap: anywhere; }
+ul, ol { margin: .4rem 0 .85rem; padding-left: 1.45rem; }
+li { margin: .35rem 0; }
+.lead { max-width: 76ch; font-size: 1.08rem; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin: 1rem 0 .7rem; }
+.metrics div { min-width: 0; border: 1px solid var(--line); background: var(--paper); padding: .55rem .72rem; }
+.metrics strong, .metrics span { display: block; }
+.metrics strong { font-size: 1.47rem; font-variant-numeric: tabular-nums; }
+.metrics span, .muted { color: var(--muted); font-size: .91rem; overflow-wrap: anywhere; }
+.note { color: var(--amber); font-weight: 650; }
+.pass { color: var(--green); font-weight: 650; }
+.table { overflow-x: auto; margin: .6rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .91rem; }
+td, th { padding: .48rem .65rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: var(--wash); font-weight: 650; }
+article { padding: clamp(.75rem, 2vw, 1.2rem); border: 1px solid var(--line); border-radius: .45rem; background: var(--paper); margin: .85rem 0; }
+code { font: .9em/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+pre { padding: .65rem .8rem; margin: .55rem 0; overflow: auto; background: var(--wash); tab-size: 4; }
+pre code { overflow-wrap: normal; }
+dl { display: grid; grid-template-columns: minmax(8.6rem, 12rem) 1fr; gap: .30rem .8rem; margin: .8rem 0; }
+dt, summary { font-weight: 650; }
+dd { margin: 0; overflow-wrap: anywhere; }
+details { margin: .6rem 0; }
+details.boundary { padding: .55rem .75rem; border: 1px solid var(--line); background: var(--paper); }
+summary { cursor: pointer; }
+@media (max-width: 660px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+                           dl { grid-template-columns: 1fr; } dd { margin-bottom: .4rem; } }
+</style>
+</head>
+<body><main>
+<header>
+  <h1>Правило #46. Контекстные серверные вызовы в управляемой форме</h1>
+  <p class="lead">Диагностика находит прямые вызовы <code>&amp;НаСервере</code> из запрещённых клиентских событий. Продолжение добавляет квалифицированный вызов через свойство текущей формы, когда штатный резолвер подтверждает получателя и экспортный метод.</p>
+  <div class="metrics">
+    <div><strong>2254</strong><span>файлов БСП</span></div>
+    <div><strong>2 → 7 → 7</strong><span>все замечания в трёх прогонах</span></div>
+    <div><strong>5 / 100</strong><span>релевантные карточки #46</span></div>
+    <div><strong>0</strong><span>квалифицированных в выдаче БСП</span></div>
+  </div>
+  <p class="note">Критерий 100 разнообразных находок не достигнут. Ниже все релевантные места.</p>
+  <p class="note"><strong>Ревизии отчёта и PR.</strong> Прогон БСП выполнен на <code>95f39618d857a7c1e9dab81fdd5d909679e56480</code>. В личный форк перенесены два коммита поверх <code>8304ed0b30659654f29784a526e69872d1e01139</code>. Head PR <a href="https://github.com/artbear/bsl-language-server/commit/1a5bc2c453f9dfb545b121c3add69a726301dbf6"><code>1a5bc2c453f9dfb545b121c3add69a726301dbf6</code></a>. Пути и содержимое всех 13 файлов изменения совпадают. <a href="#pr-precommit">Проверка precommit на ревизии PR</a>.</p><nav aria-label="Разделы"><a href="#contracts">Контракты</a> <a href="#implementation">Реализация</a> <a href="#runs">Прогоны</a> <a href="#cards">Карточки</a> <a href="#scope">Границы</a> <a href="#artifacts">Артефакты</a></nav>
+</header>
+<section id="contracts">
+  <h2>Контракты платформы</h2>
+  <p>Для перечисленных клиентских событий Синтакс-помощник запрещает передачу контекста формы при вызове её метода <code>&amp;НаСервере</code>. <code>BeforeWrite</code> и <code>AfterWrite</code> относятся к управляемой форме с соответствующим прикладным расширением. Первое выполняется перед записью из формы, второе после окончания транзакции. У серверных этапов записи и одноимённых событий полей свои контракты. <code>&amp;НаСервереБезКонтекста</code> передаёт аргументы без контекста формы. <a href="https://its.1c.ru/db/v8std/content/636/hdoc">Стандарт 1С</a> · <a href="https://its.1c.ru/db/pubv8devui/content/282/hdoc">Проверка серверных вызовов в обработчиках</a> · <a href="https://1c-dn.com/library/tutorials/1c_enterprise_developer_guide_8_3_27/">Руководство разработчика 1С, §4.8.1.3 и §4.8.3</a></p>
+  <p>В справке 8.3.27.1786 просмотрено 656 описаний, из них 48 содержат запрет. В 8.5.1.1423 просмотрено 664, запрет есть в 49. Добавилось событие <code>OnHover</code> таблицы. Числа включают записи разных типов владельца и расширений формы. <a href="#hbk-receipt">Версии, SHA-256 и записи событий</a></p>
+  <details><summary>События и контексты, которые проверяет диагностика</summary><div class="table"><table><thead><tr><th scope="col">Владелец</th><th scope="col">Событие</th><th scope="col">Клиенты</th><th scope="col">Условие</th></tr></thead><tbody><tr><td>Управляемая форма</td><td>ПередЗаписью <code>BeforeWrite</code></td><td>Клиентские контексты модуля</td><td>Клиентский этап перед записью объекта из формы.</td></tr>
+<tr><td>Управляемая форма</td><td>ПослеЗаписи <code>AfterWrite</code></td><td>Клиентские контексты модуля</td><td>Клиентское событие после окончания транзакции записи.</td></tr>
+<tr><td>Управляемая форма</td><td>ОбработкаАктивизации <code>ActivationProcessing</code></td><td>Клиентские контексты модуля</td><td>Обработка активации в подчинённой форме или перед активацией бизнес-процесса.</td></tr>
+<tr><td>Управляемая форма</td><td>ПередСтартом <code>BeforeStart</code></td><td>Тонкий, веб-, толстый</td><td>Клиентский обработчик перед стартом бизнес-процесса из формы.</td></tr>
+<tr><td>Управляемая форма</td><td>ПередВыполнением <code>BeforeExecute</code></td><td>Тонкий, веб-, толстый</td><td>Клиентский обработчик перед выполнением задачи из формы.</td></tr>
+<tr><td>Таблица формы</td><td>ПередНачаломДобавления <code>BeforeAddRow</code></td><td>Клиентские контексты модуля</td><td>Таблица формы выполняет подготовку к добавлению строки.</td></tr>
+<tr><td>Таблица формы</td><td>ПередНачаломИзменения <code>BeforeRowChange</code></td><td>Клиентские контексты модуля</td><td>Таблица формы готовится к изменению строки.</td></tr>
+<tr><td>Таблица формы</td><td>ПередОкончаниемРедактирования <code>BeforeEditEnd</code></td><td>Клиентские контексты модуля</td><td>Таблица формы готовится завершить редактирование строки.</td></tr>
+<tr><td>Таблица формы</td><td>ПередРазворачиванием <code>BeforeExpand</code></td><td>Клиентские контексты модуля</td><td>Таблица формы готовится развернуть строку.</td></tr>
+<tr><td>Таблица формы</td><td>ПередСворачиванием <code>BeforeCollapse</code></td><td>Клиентские контексты модуля</td><td>Таблица формы готовится свернуть строку.</td></tr>
+<tr><td>Таблица формы</td><td>ПередУдалением <code>BeforeDeleteRow</code></td><td>Клиентские контексты модуля</td><td>Таблица формы готовится удалить строку.</td></tr>
+<tr><td>Таблица формы</td><td>ПриАктивизацииПоля <code>OnActivateField</code></td><td>Клиентские контексты модуля</td><td>В таблице формы активизируется поле.</td></tr>
+<tr><td>Таблица формы</td><td>ПриАктивизацииСтроки <code>OnActivateRow</code></td><td>Клиентские контексты модуля</td><td>В таблице формы активизируется строка.</td></tr>
+<tr><td>Таблица формы</td><td>ПриАктивизацииЯчейки <code>OnActivateCell</code></td><td>Клиентские контексты модуля</td><td>В таблице формы активизируется ячейка.</td></tr>
+<tr><td>Таблица формы</td><td>ПриНачалеРедактирования <code>OnStartEdit</code></td><td>Клиентские контексты модуля</td><td>В таблице формы начинается редактирование строки.</td></tr>
+<tr><td>Таблица формы</td><td>ПриОкончанииРедактирования <code>OnEditEnd</code></td><td>Клиентские контексты модуля</td><td>В таблице формы завершается редактирование строки.</td></tr>
+<tr><td>Таблица формы</td><td>ПриСменеТекущегоРодителя <code>OnCurrentParentChange</code></td><td>Клиентские контексты модуля</td><td>Меняется текущий родитель в таблице формы.</td></tr>
+<tr><td>Таблица формы</td><td>ПриНаведении <code>OnHover</code></td><td>Тонкий, веб-, толстый</td><td>Наведение на доступную ячейку либо смена текущей строки или ячейки. Синтакс-помощник 8.5.1.</td></tr>
+<tr><td>Поле ввода</td><td>АвтоПодбор <code>AutoComplete</code></td><td>Клиентские контексты модуля</td><td>Поле ввода выполняет автоподбор.</td></tr>
+<tr><td>Поле ввода</td><td>ИзменениеТекстаРедактирования <code>EditTextChange</code></td><td>Клиентские контексты модуля</td><td>Пользователь меняет текст в поле ввода.</td></tr>
+<tr><td>Поле ввода</td><td>НачалоВыбора <code>StartChoice</code></td><td>Клиентские контексты модуля</td><td>Поле ввода начинает выбор значения.</td></tr>
+<tr><td>Поле ввода</td><td>НачалоВыбораИзСписка <code>StartListChoice</code></td><td>Клиентские контексты модуля</td><td>Поле ввода начинает выбор значения из списка.</td></tr>
+<tr><td>Поле ввода</td><td>ОбработкаВыбора <code>ChoiceProcessing</code></td><td>Клиентские контексты модуля</td><td>Поле ввода обрабатывает выбор значения.</td></tr>
+<tr><td>Поле ввода</td><td>ОкончаниеВводаТекста <code>TextEditEnd</code></td><td>Клиентские контексты модуля</td><td>Поле ввода завершает ввод текста.</td></tr>
+<tr><td>Поле календаря</td><td>ПриАктивизацииДаты <code>OnActivateDate</code></td><td>Тонкий, толстый</td><td>В поле календаря активизируется дата.</td></tr>
+<tr><td>Поле календаря</td><td>ПриВыводеПериода <code>OnPeriodOutput</code></td><td>Тонкий, толстый</td><td>Поле календаря выводит период.</td></tr>
+<tr><td>Поле табличного документа</td><td>ПриАктивизации <code>OnActivate</code></td><td>Клиентские контексты модуля</td><td>Активизируется область табличного документа или графической схемы.</td></tr>
+<tr><td>Поле графической схемы</td><td>ПриАктивизации <code>OnActivate</code></td><td>Тонкий, веб-, толстый</td><td>Активизируется область табличного документа или графической схемы.</td></tr></tbody></table></div></details>
+</section>
+<section id="implementation">
+  <h2>Реализация</h2>
+  <dl>
+    <dt>Ветка</dt><dd><code>rule-46-form-context-server-calls-continued</code></dd>
+    <dt>Официальная база</dt><dd><code>260bd654243855d7f9c040abfbad6a08559bbe65</code> · <a href="https://github.com/1c-syntax/bsl-language-server/tree/develop">develop</a></dd>
+    <dt>Импорт через fast-forward</dt><dd><code>f1adfd3ecbbada24b466ed28186679ebdb95b89f</code></dd>
+    <dt>Итоговая ревизия</dt><dd><code>95f39618d857a7c1e9dab81fdd5d909679e56480</code></dd>
+    <dt>Дерево Git</dt><dd><code>9f11dd481ea30706224ff9007e361251d2146f26</code></dd>
+  </dl>
+  <p>Официальный <code>develop</code> обновлён через <code>fetch</code>. Его SHA совпал с базой прежней работы. Импортированный коммит перенесён целиком в отдельный checkout. <code>git diff --check</code> прошёл. При экспорте исходный checkout и корпус БСП проверены на чистоту. </p>
+  <p>При сверке с upstream от 2026-11-28 15:14:30 UTC исходное #46 и upstream #545 открыты. По четырём поискам совпадающих открытых PR нет. В базу уже вошёл #3982 с исправлением #3852, которое исключает <code>&amp;НаСервереБезКонтекста</code> из прежней проверки. <a href="https://github.com/artbear/stat-analyse-bsl-sonar/issues/46">Исходное #46</a> · <a href="https://github.com/1c-syntax/bsl-language-server/issues/545">Upstream #545</a> · <a href="https://github.com/1c-syntax/bsl-language-server/issues/3852">#3852</a> · <a href="https://github.com/1c-syntax/bsl-language-server/pull/3982">#3982</a></p>
+  <ol>
+    <li><strong>Импортированный объём.</strong> Для модуля управляемой формы учитывается фактическая привязка <code>Form.getData()</code> и тип владельца из метаданных. При прямом локальном вызове <code>CompilationContextResolver</code> проверяет переход из достижимого клиентского контекста в метод <code>&amp;НаСервере</code> с учётом препроцессора. Прежние глобальные вызовы по суффиксу имени <code>ПриАктивизацииСтроки</code> и <code>НачалоВыбора</code> работают и на входах без XML.</li>
+    <li><strong>Продолжение.</strong> <code>DereferenceLocator</code> выделяет одиночный получатель из дерева выражения. <code>TypeService.accessTargetsAt</code> должен однозначно разрешить его в платформенное свойство текущей формы. <code>FormTypesProvider</code> знает две двуязычные пары <code>ЭтотОбъект / ThisObject</code> и <code>ЭтаФорма / ThisForm</code>. Сравнивается дескриптор после разрешения, поэтому затенённая переменная с тем же именем получает другой дескриптор. <a href="https://github.com/1c-syntax/bsl-language-server/blob/260bd654243855d7f9c040abfbad6a08559bbe65/src/main/java/com/github/_1c_syntax/bsl/languageserver/types/TypeService.java#L794">Штатный API разрешения</a></li>
+    <li>Тем же API разрешается член формы. Принимается единственное объявление экспортного <code>MethodSymbol</code> у того же владельца и в том же URI модуля. Привязка события и проверка контекста обязательны. Сообщение выделяет весь квалифицированный вызов. <a href="https://github.com/artbear/bsl-language-server/commit/1a5bc2c453f9dfb545b121c3add69a726301dbf6">Изменение диагностики и тест</a> · <a href="https://github.com/artbear/bsl-language-server/blob/1a5bc2c453f9dfb545b121c3add69a726301dbf6/docs/diagnostics/ServerCallsInFormEvents.md">Документация RU</a> · <a href="https://github.com/artbear/bsl-language-server/blob/1a5bc2c453f9dfb545b121c3add69a726301dbf6/docs/en/diagnostics/ServerCallsInFormEvents.md">Документация EN</a> · <a href="https://its.1c.ru/db/content/metod8dev/src/developers/platform/metod/i8105293.htm">ИТС об экспортных серверных методах форм</a></li>
+  </ol>
+</section>
+<section id="runs">
+  <h2>Проверки и сравнение БСП</h2>
+  <p>Проверка выполнена на рабочей машине Windows. JDK <code>Temurin 25.0.5+8</code>, Gradle wrapper <code>9.9.2</code>. БСП 3.1.12.381 в режиме совместимости <code>8.3.24</code>, SHA <code>035b75185e5d263a0b714388152d13823544cd86</code>. Все три прогона использовали метаданные <code>src/cf</code>, одинаковые архивы HBK 8.3.27.1786 и один конфиг <code>b12f866be12c83178b7593f6733b4c65d074fb7a617e21b31af5defdaf7f7fda</code> с <code>ONLY → ServerCallsInFormEvents</code>. <a href="#config-receipt">Конфигурация CLI</a></p>
+  <div class="table"><table><thead><tr><th scope="col">Прогон</th><th scope="col">SHA BSL LS</th><th scope="col">Файлы</th><th scope="col">Замечания</th><th scope="col">Результат</th></tr></thead><tbody><tr><td>Официальный develop<br>Архивный прогон</td><td><code>260bd654243855d7f9c040abfbad6a08559bbe65</code></td><td>2254</td><td>2</td><td>164 с · код 0<br><a href="#raw-base">JSON</a> · <a href="#raw-base">Запуск</a></td></tr>
+<tr><td>Предыдущая реализация<br>Архивный прогон</td><td><code>f1adfd3ecbbada24b466ed28186679ebdb95b89f</code></td><td>2254</td><td>7</td><td>268 с · код 0<br><a href="#raw-previous">JSON</a> · <a href="#raw-previous">Запуск</a></td></tr>
+<tr><td>Продолжение<br>Свежий прогон</td><td><code>95f39618d857a7c1e9dab81fdd5d909679e56480</code></td><td>2254</td><td>7</td><td>323 с · код 0<br><a href="#raw-final">JSON</a> · <a href="#raw-final">Запуск</a></td></tr></tbody></table></div>
+  <p>В логах трёх прогонов есть загрузка 2421 контекста платформы, регистрация 10403 объектов метаданных и завершение <code>2254/2254</code>. Наборы отслеживаемых путей, <code>mdoRef</code> и метрики 2254 файлов совпадают. Сопоставлены 866 модулей форм с <code>Form.xml</code>. Свежий анализ использовал JAR той же сборки по SHA-256 <code>7c4c9320d76e283802be11876d94a7608d60d55b662523cd4f8408a20245fd20</code>. <a href="#corpus-log-receipt">Метаданные и обработка</a> · <a href="#corpus-log-receipt">Прогресс анализатора</a> · <a href="#comparison-receipt">Сравнение полного raw</a></p>
+  <div class="table"><table><thead><tr><th scope="col">Сравнение</th><th scope="col">Сохранено</th><th scope="col">Добавлено</th><th scope="col">Исчезло</th><th scope="col">Изменилось</th></tr></thead><tbody><tr><td>База → предыдущая реализация</td><td>2</td><td>5</td><td>0</td><td>0</td></tr>
+<tr><td>База → продолжение</td><td>2</td><td>5</td><td>0</td><td>0</td></tr>
+<tr><td>Предыдущая реализация → продолжение</td><td>7</td><td>0</td><td>0</td><td>0</td></tr></tbody></table></div>
+  <p>Единица сравнения — путь относительно корпуса и начальная позиция LSP. Для совпадающих мест сверено всё замечание, включая диапазон и сообщение. Карточки привязаны к указателям в свежем JSON. В карточках строки и колонки начинаются с единицы.</p>
+  <details><summary>Сохранённые замечания прежней проверки</summary><ul><li><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%A1%D0%B5%D1%80%D1%82%D0%B8%D1%84%D0%B8%D0%BA%D0%B0%D1%82%D1%8B%D0%9A%D0%BB%D1%8E%D1%87%D0%B5%D0%B9%D0%AD%D0%BB%D0%B5%D0%BA%D1%82%D1%80%D0%BE%D0%BD%D0%BD%D0%BE%D0%B9%D0%9F%D0%BE%D0%B4%D0%BF%D0%B8%D1%81%D0%B8%D0%98%D0%A8%D0%B8%D1%84%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%B8%D1%8F/Forms/%D0%94%D0%BE%D0%B1%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%D0%A1%D0%B5%D1%80%D1%82%D0%B8%D1%84%D0%B8%D0%BA%D0%B0%D1%82%D0%BE%D0%B2%D0%94%D0%BB%D1%8F%D0%A8%D0%B8%D1%84%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%B8%D1%8F/Ext/Form/Module.bsl#L144">src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl:144:3</a> · <code>/fileinfos/1965/diagnostics/0</code><br>В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура &quot;ЗаполнитьОписаниеДанныхСертификатаНаСервере&quot; выполняется на сервере, что может привести к проблемам.</li><li><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%A4%D0%B0%D0%B9%D0%BB%D1%8B/Forms/%D0%A4%D0%B0%D0%B9%D0%BB%D1%8B/Ext/Form/Module.bsl#L1312">src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl:1312:3</a> · <code>/fileinfos/2022/diagnostics/0</code><br>В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура &quot;ОбновитьИСохранитьПараметрыСпискаФайлов&quot; выполняется на сервере, что может привести к проблемам.</li></ul></details>
+  <h3>Проверки итоговой ревизии</h3>
+  <ul>
+    <li><code>test --rerun --tests '*ServerCallsInFormEventsDiagnosticTest' bootJar</code> · 15 тестов, 0 пропусков, 0 падений, 0 ошибок. <a href="#targeted-receipt">JUnit XML</a> · <a href="#targeted-receipt">Лог сборки</a></li>
+    <li><code>check</code> · тестов — 5884, наборов JUnit — 831, пропусков — 103, падений — 0, ошибок — 0. 30 мин 44 с. <a href="#check-receipt">Лог Gradle check</a> · <a href="#check-receipt">Сводка JUnit</a> · <a href="#check-receipt">Параметры запуска</a></li>
+    <li>Регрессия проверяет четыре квалифицированных вызова, включая оператор вызова и вызов в выражении. Нет замечаний для чужого объекта с одноимённым методом, другого экземпляра того же типа, алиаса, локального и параметрического затенения, неизвестного получателя, неэкспортного метода, недостижимой ветки, серверного и непривязанного обработчика и <code>&amp;НаСервереБезКонтекста</code>. <a href="https://github.com/artbear/bsl-language-server/blob/1a5bc2c453f9dfb545b121c3add69a726301dbf6/src/test/resources/diagnostics/ServerCallsInFormEventsDiagnosticQualified.bsl">BSL-фикстура</a> · <a href="https://github.com/artbear/bsl-language-server/blob/1a5bc2c453f9dfb545b121c3add69a726301dbf6/src/test/resources/metadata/serverCallsInFormEvents/Catalogs/Записи/Forms/Карточка/Ext/Form.xml">Привязки тестовой формы</a></li>
+  </ul>
+  <p>История <code>f1adfd3e</code> включает 14 целевых тестов, 5883 теста <code>check</code> с 103 пропусками и успешный <code>precommit</code>. </p>
+</section>
+<section id="cards">
+  <h2>Карточки #46</h2>
+  <p>5 мест в 5 модулях форм, 5 вызываемых методов, 4 вида события. Верно — 5, ложные — 0, недостаточно данных — 0. Поддержку квалифицированного вызова подтверждают тестовые примеры, в БСП таких замечаний — 0. Оценки относятся к показанным местам.</p>
+  <article id="card-1">
+  <h3>ПередНачаломДобавления · <code>BeforeAddRow</code></h3>
+  <p class="muted">Catalog.ШаблоныАнкет.Form.ФормаСписка</p>
+  <p class="pass">верно</p>
+  <p>В таблице Список клиентский обработчик перехватывает копирование элемента, если это не группа и есть текущая строка. Он отменяет штатное добавление и вызывает серверную функцию, которая создаёт и записывает копию шаблона в транзакции. Директива &amp;НаСервере требует контекстного вызова даже при передаче исходной ссылки явным аргументом. В BeforeAddRow именно этот переход запрещён.</p>
+  <dl>
+    <dt>Модуль и позиция</dt><dd><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%A8%D0%B0%D0%B1%D0%BB%D0%BE%D0%BD%D1%8B%D0%90%D0%BD%D0%BA%D0%B5%D1%82/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%A1%D0%BF%D0%B8%D1%81%D0%BA%D0%B0/Ext/Form/Module.bsl#L21">src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form/Module.bsl:21:25</a></dd>
+    <dt>Обработчик → метод</dt><dd><code>&amp;НаКлиенте СписокПередНачаломДобавления</code> → <code>&amp;НаСервере ВыполнитьКопированиеЭлемента</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%A8%D0%B0%D0%B1%D0%BB%D0%BE%D0%BD%D1%8B%D0%90%D0%BD%D0%BA%D0%B5%D1%82/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%A1%D0%BF%D0%B8%D1%81%D0%BA%D0%B0/Ext/Form/Module.bsl#L36">Директива цели, строка 36</a></dd>
+    <dt>Вид вызова</dt><dd>Прямой вызов</dd>
+    <dt>XML</dt><dd><code>Table Список</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%A8%D0%B0%D0%B1%D0%BB%D0%BE%D0%BD%D1%8B%D0%90%D0%BD%D0%BA%D0%B5%D1%82/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%A1%D0%BF%D0%B8%D1%81%D0%BA%D0%B0/Ext/Form.xml#L82">src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form.xml:82</a></dd>
+    <dt>Выдача</dt><dd><a href="#raw-final">Свежий JSON</a> <code>/fileinfos/2033/diagnostics/0</code><br>Событие BeforeAddRow запрещает контекстный серверный вызов метода формы &quot;ВыполнитьКопированиеЭлемента&quot;.</dd>
+  </dl>
+  <p>Таблица формы выполняет подготовку к добавлению строки. В этом событии Синтакс-помощник запрещает передачу контекста формы серверному методу.</p>
+  <pre><code>&lt;Event name=&quot;BeforeAddRow&quot;&gt;СписокПередНачаломДобавления&lt;/Event&gt;</code></pre>
+  <pre><code>18  		Если ТекущиеДанные &lt;&gt; Неопределено Тогда
+19  			
+20  			Отказ = Истина;
+21  			НовыйЭлементСсылка = ВыполнитьКопированиеЭлемента(ТекущиеДанные.Ссылка);
+22  			Если НовыйЭлементСсылка &lt;&gt; Неопределено Тогда
+23  				ОткрытьФорму(&quot;Справочник.ШаблоныАнкет.ФормаОбъекта&quot;, Новый Структура(&quot;Ключ&quot;, НовыйЭлементСсылка));</code></pre>
+  <details><summary>Обработчик, объявление и контрольные суммы</summary>
+    <pre><code>11  &amp;НаКлиенте
+12  Процедура СписокПередНачаломДобавления(Элемент, Отказ, Копирование, Родитель, Группа)
+13  	
+14  	Если Копирование
+15  		И Не Группа Тогда
+16  		
+17  		ТекущиеДанные = Элементы.Список.ТекущиеДанные;
+18  		Если ТекущиеДанные &lt;&gt; Неопределено Тогда
+19  			
+20  			Отказ = Истина;
+21  			НовыйЭлементСсылка = ВыполнитьКопированиеЭлемента(ТекущиеДанные.Ссылка);
+22  			Если НовыйЭлементСсылка &lt;&gt; Неопределено Тогда
+23  				ОткрытьФорму(&quot;Справочник.ШаблоныАнкет.ФормаОбъекта&quot;, Новый Структура(&quot;Ключ&quot;, НовыйЭлементСсылка));
+24  				Элементы.Список.Обновить();
+25  			КонецЕсли;
+26  			
+27  		КонецЕсли;
+28  	КонецЕсли;
+29  	
+30  КонецПроцедуры</code></pre><pre><code>36  &amp;НаСервере
+37  Функция ВыполнитьКопированиеЭлемента(ЭлементКопирования)
+38  	
+39  	НачатьТранзакцию();
+40  	Попытка
+41  	
+42  		ШаблонАнкетыОбъект = Справочники.ШаблоныАнкет.СоздатьЭлемент();
+43  		
+44  		ЗаполнитьЗначенияСвойств(ШаблонАнкетыОбъект,ЭлементКопирования,&quot;ПометкаУдаления,Наименование,Заголовок,Вступление,Заключение&quot;);
+45  		ШаблонАнкетыОбъект.УстановитьСсылкуНового(Справочники.ШаблоныАнкет.ПолучитьСсылку());
+46  		ШаблонАнкетыОбъект.РедактированиеШаблонаЗавершено = Ложь;
+47  		ШаблонАнкетыОбъект.Записать();
+48  		
+49  		Запрос = Новый Запрос;
+50  		Запрос.Текст = &quot;
+51  		|ВЫБРАТЬ
+52  		|	ВопросыШаблонаАнкеты.Ссылка КАК Ссылка,
+53  		|	ВопросыШаблонаАнкеты.ПометкаУдаления,
+54  		|	ВопросыШаблонаАнкеты.Предопределенный,
+55  		|	ВопросыШаблонаАнкеты.Владелец,
+56  		|	ВопросыШаблонаАнкеты.Родитель,
+57  		|	ВопросыШаблонаАнкеты.ЭтоГруппа,
+58  		|	ВопросыШаблонаАнкеты.Код КАК Код,
+59  		|	ВопросыШаблонаАнкеты.Наименование,
+60  		|	ВопросыШаблонаАнкеты.Обязательный,
+61  		|	ВопросыШаблонаАнкеты.ТипВопроса,
+62  		|	ВопросыШаблонаАнкеты.ТипТабличногоВопроса,
+63  		|	ВопросыШаблонаАнкеты.ЭлементарныйВопрос,
+64  		|	ВопросыШаблонаАнкеты.РодительВопрос,
+65  		|	ВопросыШаблонаАнкеты.Подсказка КАК Подсказка,
+66  		|	ВопросыШаблонаАнкеты.СпособОтображенияПодсказки КАК СпособОтображенияПодсказки,
+67  		|	ВопросыШаблонаАнкеты.СоставТабличногоВопроса.(
+68  		|		ЭлементарныйВопрос КАК ЭлементарныйВопрос,
+69  		|		НомерСтроки
+70  		|	),
+71  		|	ВопросыШаблонаАнкеты.ПредопределенныеОтветы.(
+72  		|		ЭлементарныйВопрос КАК ЭлементарныйВопрос,
+73  		|		Ответ,
+74  		|		НомерСтроки
+75  		|	),
+76  		|	ВопросыШаблонаАнкеты.СоставКомплексногоВопроса.(
+77  		|		ЭлементарныйВопрос КАК ЭлементарныйВопрос,
+78  		|		НомерСтроки
+79  		|	),
+80  		|	ВопросыШаблонаАнкеты.Формулировка
+81  		|ИЗ
+82  		|	Справочник.ВопросыШаблонаАнкеты КАК ВопросыШаблонаАнкеты
+83  		|ГДЕ
+84  		|	ВопросыШаблонаАнкеты.Владелец = &amp;ШаблонАнкеты
+85  		|
+86  		|УПОРЯДОЧИТЬ ПО
+87  		|	Ссылка ИЕРАРХИЯ,
+88  		|	Код&quot;;
+89  		
+90  		Запрос.УстановитьПараметр(&quot;ШаблонАнкеты&quot;, ЭлементКопирования);
+91  		
+92  		Результат = Запрос.Выполнить();
+93  		
+94  		Выборка = Результат.Выбрать(ОбходРезультатаЗапроса.ПоГруппировкамСИерархией);
+95  		ДобавитьЭлементыСправочникаВопросыШаблонаАнкеты(ШаблонАнкетыОбъект.Ссылка, Выборка);
+96  		ЗафиксироватьТранзакцию();
+97  		
+98  	Исключение
+99  		
+100  		ОтменитьТранзакцию();
+101  		Возврат Неопределено;
+102  		
+103  	КонецПопытки;
+104  	
+105  	Возврат ШаблонАнкетыОбъект.Ссылка;
+106  	
+107  КонецФункции</code></pre>
+    <dl><dt>Ревизия БСП</dt><dd><code>035b75185e5d263a0b714388152d13823544cd86</code></dd><dt>BSL SHA-256</dt><dd><code>ed40781f401089ef7d62b9bdb16797443891c8628f0efa254dde74056e95fe36</code></dd><dt>XML SHA-256</dt><dd><code>313ea6fbb8e0a86dbf474aa414b80e82c58eaa6f6aac9a800dc198ec6905d182</code></dd></dl>
+    <p class="muted">Прежняя оценка сверена с неизменившимися BSL, XML и диагностикой в свежей выдаче.</p>
+  </details>
+</article><article id="card-2">
+  <h3>ПередУдалением · <code>BeforeDeleteRow</code></h3>
+  <p class="muted">Catalog.МашиночитаемыеДоверенности.Form.ФормаВводаПолномочий</p>
+  <p class="pass">верно</p>
+  <p>При удалении строки из таблицы выбранных полномочий обработчик передаёт идентификатор текущей строки в СнятьОтметкуСтроки. Процедура &amp;НаСервере читает реквизит формы Полномочия, снимает отметку в дереве и записывает его обратно. Вызов происходит в клиентском BeforeDeleteRow таблицы, где передача контекста формы запрещена.</p>
+  <dl>
+    <dt>Модуль и позиция</dt><dd><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%92%D0%B2%D0%BE%D0%B4%D0%B0%D0%9F%D0%BE%D0%BB%D0%BD%D0%BE%D0%BC%D0%BE%D1%87%D0%B8%D0%B9/Ext/Form/Module.bsl#L229">src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form/Module.bsl:229:2</a></dd>
+    <dt>Обработчик → метод</dt><dd><code>&amp;НаКлиенте ВыбранныеПолномочияТаблицаПередУдалением</code> → <code>&amp;НаСервере СнятьОтметкуСтроки</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%92%D0%B2%D0%BE%D0%B4%D0%B0%D0%9F%D0%BE%D0%BB%D0%BD%D0%BE%D0%BC%D0%BE%D1%87%D0%B8%D0%B9/Ext/Form/Module.bsl#L572">Директива цели, строка 572</a></dd>
+    <dt>Вид вызова</dt><dd>Прямой вызов</dd>
+    <dt>XML</dt><dd><code>Table ВыбранныеПолномочияТаблица</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%92%D0%B2%D0%BE%D0%B4%D0%B0%D0%9F%D0%BE%D0%BB%D0%BD%D0%BE%D0%BC%D0%BE%D1%87%D0%B8%D0%B9/Ext/Form.xml#L596">src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form.xml:596</a></dd>
+    <dt>Выдача</dt><dd><a href="#raw-final">Свежий JSON</a> <code>/fileinfos/1840/diagnostics/0</code><br>Событие BeforeDeleteRow запрещает контекстный серверный вызов метода формы &quot;СнятьОтметкуСтроки&quot;.</dd>
+  </dl>
+  <p>Таблица формы готовится удалить строку. В этом событии Синтакс-помощник запрещает передачу контекста формы серверному методу.</p>
+  <pre><code>&lt;Event name=&quot;BeforeDeleteRow&quot;&gt;ВыбранныеПолномочияТаблицаПередУдалением&lt;/Event&gt;</code></pre>
+  <pre><code>227  Процедура ВыбранныеПолномочияТаблицаПередУдалением(Элемент, Отказ)
+228  	
+229  	СнятьОтметкуСтроки(Элементы.ВыбранныеПолномочияТаблица.ТекущиеДанные.ИдентификаторПолномочия);
+230  	
+231  КонецПроцедуры</code></pre>
+  <details><summary>Обработчик, объявление и контрольные суммы</summary>
+    <pre><code>226  &amp;НаКлиенте
+227  Процедура ВыбранныеПолномочияТаблицаПередУдалением(Элемент, Отказ)
+228  	
+229  	СнятьОтметкуСтроки(Элементы.ВыбранныеПолномочияТаблица.ТекущиеДанные.ИдентификаторПолномочия);
+230  	
+231  КонецПроцедуры</code></pre><pre><code>572  &amp;НаСервере
+573  Процедура СнятьОтметкуСтроки(Знач ИдентификаторПолномочия)
+574  	
+575  	ДеревоЗначений = РеквизитФормыВЗначение(&quot;Полномочия&quot;);
+576  	
+577  	Найдено = ДеревоЗначений.Строки.Найти(ИдентификаторПолномочия, &quot;ИдентификаторПолномочия&quot;, Истина);
+578  	Если Найдено &lt;&gt; Неопределено Тогда
+579  		Найдено.Пометка = Ложь;
+580  		
+581  		Если ЗначениеЗаполнено(Найдено.Родитель) Тогда
+582  			СтрокиСПометками = Новый Соответствие;
+583  			СтрокиСПометками.Вставить(Найдено.Родитель, Истина);
+584  			ОбновитьФлажки(СтрокиСПометками);
+585  		КонецЕсли;
+586  		
+587  	КонецЕсли;
+588  	
+589  	ЗначениеВРеквизитФормы(ДеревоЗначений, &quot;Полномочия&quot;);
+590  	
+591  КонецПроцедуры</code></pre>
+    <dl><dt>Ревизия БСП</dt><dd><code>035b75185e5d263a0b714388152d13823544cd86</code></dd><dt>BSL SHA-256</dt><dd><code>59b1ad9e7eea454056226a872376626f0f29f5f36b2ec19a6bb7a6722162174d</code></dd><dt>XML SHA-256</dt><dd><code>bccbe4b59452662314a57a96197b7798237a970a346cd43f06afaa5349cf546a</code></dd></dl>
+    <p class="muted">Прежняя оценка сверена с неизменившимися BSL, XML и диагностикой в свежей выдаче.</p>
+  </details>
+</article><article id="card-3">
+  <h3>ПередУдалением · <code>BeforeDeleteRow</code></h3>
+  <p class="muted">InformationRegister.СнимкиОтчетов.Form.ФормаСписка</p>
+  <p class="pass">верно</p>
+  <p>Таблица СнимкиОтчетов передаёт на сервер идентификатор текущей строки прямо из BeforeDeleteRow. Серверная процедура использует реквизиты формы Пользователь и СписокСнимковОтчетов при удалении записей регистра. XML привязывает обработчик к удалению строки таблицы, поэтому действует запрет на этот переход с клиента.</p>
+  <dl>
+    <dt>Модуль и позиция</dt><dd><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/InformationRegisters/%D0%A1%D0%BD%D0%B8%D0%BC%D0%BA%D0%B8%D0%9E%D1%82%D1%87%D0%B5%D1%82%D0%BE%D0%B2/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%A1%D0%BF%D0%B8%D1%81%D0%BA%D0%B0/Ext/Form/Module.bsl#L303">src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form/Module.bsl:303:2</a></dd>
+    <dt>Обработчик → метод</dt><dd><code>&amp;НаКлиенте СнимкиОтчетовПередУдалением</code> → <code>&amp;НаСервере УдалитьСнимкиОтчетовНаСервере</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/InformationRegisters/%D0%A1%D0%BD%D0%B8%D0%BC%D0%BA%D0%B8%D0%9E%D1%82%D1%87%D0%B5%D1%82%D0%BE%D0%B2/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%A1%D0%BF%D0%B8%D1%81%D0%BA%D0%B0/Ext/Form/Module.bsl#L189">Директива цели, строка 189</a></dd>
+    <dt>Вид вызова</dt><dd>Прямой вызов</dd>
+    <dt>XML</dt><dd><code>Table СнимкиОтчетов</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/InformationRegisters/%D0%A1%D0%BD%D0%B8%D0%BC%D0%BA%D0%B8%D0%9E%D1%82%D1%87%D0%B5%D1%82%D0%BE%D0%B2/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%A1%D0%BF%D0%B8%D1%81%D0%BA%D0%B0/Ext/Form.xml#L183">src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form.xml:183</a></dd>
+    <dt>Выдача</dt><dd><a href="#raw-final">Свежий JSON</a> <code>/fileinfos/660/diagnostics/0</code><br>Событие BeforeDeleteRow запрещает контекстный серверный вызов метода формы &quot;УдалитьСнимкиОтчетовНаСервере&quot;.</dd>
+  </dl>
+  <p>Таблица формы готовится удалить строку. В этом событии Синтакс-помощник запрещает передачу контекста формы серверному методу.</p>
+  <pre><code>&lt;Event name=&quot;BeforeDeleteRow&quot;&gt;СнимкиОтчетовПередУдалением&lt;/Event&gt;</code></pre>
+  <pre><code>300  	ИдентификаторыСтрок = Новый Массив;
+301  	ИдентификаторыСтрок.Добавить(Элементы.СнимкиОтчетов.ТекущаяСтрока);
+302  	
+303  	УдалитьСнимкиОтчетовНаСервере(ИдентификаторыСтрок);
+304  	
+305  КонецПроцедуры</code></pre>
+  <details><summary>Обработчик, объявление и контрольные суммы</summary>
+    <pre><code>297  &amp;НаКлиенте
+298  Процедура СнимкиОтчетовПередУдалением(Элемент, Отказ)
+299  	
+300  	ИдентификаторыСтрок = Новый Массив;
+301  	ИдентификаторыСтрок.Добавить(Элементы.СнимкиОтчетов.ТекущаяСтрока);
+302  	
+303  	УдалитьСнимкиОтчетовНаСервере(ИдентификаторыСтрок);
+304  	
+305  КонецПроцедуры</code></pre><pre><code>189  &amp;НаСервере
+190  Процедура УдалитьСнимкиОтчетовНаСервере(ИдентификаторыСтрок)
+191  	
+192  	РежимУдаления = ОбщегоНазначения.РежимУдаленияНабораЗаписей();
+193  	ПакетныйРежим = РежимУдаления &lt;&gt; Неопределено;
+194  
+195  	Блокировка = Новый БлокировкаДанных();
+196  	ЭлементБлокировки = Блокировка.Добавить(&quot;РегистрСведений.СнимкиОтчетов&quot;);
+197  	ЭлементБлокировки.УстановитьЗначение(&quot;Пользователь&quot;, Пользователь);
+198  	
+199  	НачатьТранзакцию();
+200  	Попытка
+201  		Блокировка.Заблокировать();
+202  
+203  		Если ПакетныйРежим Тогда
+204  			УдаляемыеЗаписи = РегистрыСведений.СнимкиОтчетов.СоздатьНаборЗаписей();
+205  			Для Каждого ИдентификаторСтроки Из ИдентификаторыСтрок Цикл
+206  				СтрокаОтчет = СписокСнимковОтчетов.НайтиПоИдентификатору(ИдентификаторСтроки);
+207  				УдаляемаяЗапись = УдаляемыеЗаписи.Добавить();
+208  				ЗаполнитьЗначенияСвойств(УдаляемаяЗапись, СтрокаОтчет);
+209  			КонецЦикла;
+210  			УдаляемыеЗаписи.Записать(РежимУдаления);
+211  		Иначе
+212  			Для Каждого ИдентификаторСтроки Из ИдентификаторыСтрок Цикл
+213  				СтрокаОтчет = СписокСнимковОтчетов.НайтиПоИдентификатору(ИдентификаторСтроки);
+214  
+215  				УдаляемыеЗаписи = РегистрыСведений.СнимкиОтчетов.СоздатьНаборЗаписей();
+216  				УдаляемыеЗаписи.Отбор.Пользователь.Установить(СтрокаОтчет.Пользователь);
+217  				УдаляемыеЗаписи.Отбор.Отчет.Установить(СтрокаОтчет.Отчет);
+218  				УдаляемыеЗаписи.Отбор.Вариант.Установить(СтрокаОтчет.Вариант);
+219  				УдаляемыеЗаписи.Отбор.ХешПользовательскойНастройки.Установить(СтрокаОтчет.ХешПользовательскойНастройки);
+220  				УдаляемыеЗаписи.Записать();
+221  			КонецЦикла;
+222  		КонецЕсли;
+223  		ЗафиксироватьТранзакцию();
+224  	Исключение
+225  		ОтменитьТранзакцию();
+226  		ВызватьИсключение;
+227  	КонецПопытки;
+228  	
+229  КонецПроцедуры</code></pre>
+    <dl><dt>Ревизия БСП</dt><dd><code>035b75185e5d263a0b714388152d13823544cd86</code></dd><dt>BSL SHA-256</dt><dd><code>ffd0a39db62ce48858112798906cf34c2a8ed6786a6fcbf0c22c0f5af1d7ff6d</code></dd><dt>XML SHA-256</dt><dd><code>9eb77ad5fe3cfc1ade71b00aec56c64b392c9fcf6466dec13d238df02c438ff2</code></dd></dl>
+    <p class="muted">Прежняя оценка сверена с неизменившимися BSL, XML и диагностикой в свежей выдаче.</p>
+  </details>
+</article><article id="card-4">
+  <h3>ПередЗаписью · <code>BeforeWrite</code></h3>
+  <p class="muted">Catalog.НастройкиОтправкиВГосключ.Form.ФормаЭлемента</p>
+  <p class="pass">верно</p>
+  <p>Привязка BeforeWrite находится у самой формы элемента. Если активно автонаименование или имя пусто, клиентский обработчик вызывает локальный &amp;НаСервере. Метод читает реквизит Объект и записывает Объект.Наименование. Это передача контекста формы на клиентском этапе перед записью справочника.</p>
+  <dl>
+    <dt>Модуль и позиция</dt><dd><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9D%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B8%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BA%D0%B8%D0%92%D0%93%D0%BE%D1%81%D0%BA%D0%BB%D1%8E%D1%87/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L86">src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form/Module.bsl:86:3</a></dd>
+    <dt>Обработчик → метод</dt><dd><code>&amp;НаКлиенте ПередЗаписью</code> → <code>&amp;НаСервере УстановитьАвтоНаименование</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9D%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B8%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BA%D0%B8%D0%92%D0%93%D0%BE%D1%81%D0%BA%D0%BB%D1%8E%D1%87/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L318">Директива цели, строка 318</a></dd>
+    <dt>Вид вызова</dt><dd>Прямой вызов</dd>
+    <dt>XML</dt><dd><code>Form</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9D%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B8%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BA%D0%B8%D0%92%D0%93%D0%BE%D1%81%D0%BA%D0%BB%D1%8E%D1%87/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form.xml#L25">src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form.xml:25</a></dd>
+    <dt>Выдача</dt><dd><a href="#raw-final">Свежий JSON</a> <code>/fileinfos/1865/diagnostics/0</code><br>Событие BeforeWrite запрещает контекстный серверный вызов метода формы &quot;УстановитьАвтоНаименование&quot;.</dd>
+  </dl>
+  <p>Клиентский этап перед записью объекта из формы. В этом событии Синтакс-помощник запрещает передачу контекста формы серверному методу.</p>
+  <pre><code>&lt;Event name=&quot;BeforeWrite&quot;&gt;ПередЗаписью&lt;/Event&gt;</code></pre>
+  <pre><code>83  Процедура ПередЗаписью(Отказ, ПараметрыЗаписи)
+84  	
+85  	Если ИспользуетсяАвтонаименование Или Не ЗначениеЗаполнено(Объект.Наименование) Тогда
+86  		УстановитьАвтоНаименование();
+87  	КонецЕсли;
+88  </code></pre>
+  <details><summary>Обработчик, объявление и контрольные суммы</summary>
+    <pre><code>82  &amp;НаКлиенте
+83  Процедура ПередЗаписью(Отказ, ПараметрыЗаписи)
+84  	
+85  	Если ИспользуетсяАвтонаименование Или Не ЗначениеЗаполнено(Объект.Наименование) Тогда
+86  		УстановитьАвтоНаименование();
+87  	КонецЕсли;
+88  
+89  КонецПроцедуры</code></pre><pre><code>318  &amp;НаСервере
+319  Процедура УстановитьАвтоНаименование()
+320  	ПараметрыНаименования = Новый Структура(&quot;Организация, НаименованиеОрганизации, ИНН, Ответственный, СрокДействия&quot;);
+321  	ЗаполнитьЗначенияСвойств(ПараметрыНаименования, Объект);
+322  	Объект.Наименование = Справочники.НастройкиОтправкиВГосключ.АвтоНаименование(ПараметрыНаименования);
+323  КонецПроцедуры</code></pre>
+    <dl><dt>Ревизия БСП</dt><dd><code>035b75185e5d263a0b714388152d13823544cd86</code></dd><dt>BSL SHA-256</dt><dd><code>dd644b79972a1f8ff3a7b09729e17a1d1b4e22a65892b790e5bb9c472ff58a62</code></dd><dt>XML SHA-256</dt><dd><code>095bba1516f32cf13d345000b1b2972b89bff330c70e834ff573c6e413a2b01a</code></dd></dl>
+    <p class="muted">Прежняя оценка сверена с неизменившимися BSL, XML и диагностикой в свежей выдаче.</p>
+  </details>
+</article><article id="card-5">
+  <h3>ОбработкаВыбора · <code>ChoiceProcessing</code></h3>
+  <p class="muted">CommonForm.УточнениеКонтактов</p>
+  <p class="pass">верно</p>
+  <p>ChoiceProcessing назначен полю ввода ТаблицаКонтактовКонтакт. Когда выбран другой непустой контакт, клиентский обработчик вызывает локальный &amp;НаСервере и передаёт идентификатор строки. Метод находит строку в реквизите формы ТаблицаКонтактов, получает адреса контакта и обновляет данные формы. Запрет относится к обработке выбора поля ввода.</p>
+  <dl>
+    <dt>Модуль и позиция</dt><dd><a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/CommonForms/%D0%A3%D1%82%D0%BE%D1%87%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5%D0%9A%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%BE%D0%B2/Ext/Form/Module.bsl#L173">src/cf/CommonForms/УточнениеКонтактов/Ext/Form/Module.bsl:173:4</a></dd>
+    <dt>Обработчик → метод</dt><dd><code>&amp;НаКлиенте ТаблицаКонтактовКонтактОбработкаВыбора</code> → <code>&amp;НаСервере ЗаполнитьАдресаКонтакта</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/CommonForms/%D0%A3%D1%82%D0%BE%D1%87%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5%D0%9A%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%BE%D0%B2/Ext/Form/Module.bsl#L874">Директива цели, строка 874</a></dd>
+    <dt>Вид вызова</dt><dd>Прямой вызов</dd>
+    <dt>XML</dt><dd><code>InputField ТаблицаКонтактовКонтакт</code> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/CommonForms/%D0%A3%D1%82%D0%BE%D1%87%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5%D0%9A%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%BE%D0%B2/Ext/Form.xml#L160">src/cf/CommonForms/УточнениеКонтактов/Ext/Form.xml:160</a></dd>
+    <dt>Выдача</dt><dd><a href="#raw-final">Свежий JSON</a> <code>/fileinfos/2230/diagnostics/0</code><br>Событие ChoiceProcessing запрещает контекстный серверный вызов метода формы &quot;ЗаполнитьАдресаКонтакта&quot;.</dd>
+  </dl>
+  <p>Поле ввода обрабатывает выбор значения. В этом событии Синтакс-помощник запрещает передачу контекста формы серверному методу.</p>
+  <pre><code>&lt;Event name=&quot;ChoiceProcessing&quot;&gt;ТаблицаКонтактовКонтактОбработкаВыбора&lt;/Event&gt;</code></pre>
+  <pre><code>170  			
+171  		Иначе
+172  			
+173  			ЗаполнитьАдресаКонтакта(Элементы.ТаблицаКонтактов.ТекущаяСтрока);
+174  			
+175  		КонецЕсли;</code></pre>
+  <details><summary>Обработчик, объявление и контрольные суммы</summary>
+    <pre><code>150  &amp;НаКлиенте
+151  Процедура ТаблицаКонтактовКонтактОбработкаВыбора(Элемент, ВыбранноеЗначение, СтандартнаяОбработка)
+152  	
+153  	СтандартнаяОбработка = Ложь;
+154  	
+155  	ТекущиеДанные = Элементы.ТаблицаКонтактов.ТекущиеДанные;
+156  	Если ТекущиеДанные = Неопределено Тогда
+157  		Возврат;
+158  	КонецЕсли;
+159  	
+160  	Если ТекущиеДанные.Контакт &lt;&gt; ВыбранноеЗначение Тогда
+161  		
+162  		ТекущиеДанные.Контакт = ВыбранноеЗначение;
+163  		Модифицированность    = Истина;
+164  		
+165  		УстановитьСнятьПризнакИзменятьЕслиНеобходимо(ТекущиеДанные);
+166  		
+167  		Если НЕ ЗначениеЗаполнено(ВыбранноеЗначение) Тогда
+168  			
+169  			ПриОчисткеКонтакта(ТекущиеДанные);
+170  			
+171  		Иначе
+172  			
+173  			ЗаполнитьАдресаКонтакта(Элементы.ТаблицаКонтактов.ТекущаяСтрока);
+174  			
+175  		КонецЕсли;
+176  		
+177  		Модифицированность = Истина;
+178  		
+179  	КонецЕсли;
+180  	
+181  КонецПроцедуры</code></pre><pre><code>874  &amp;НаСервере
+875  Процедура ЗаполнитьАдресаКонтакта(ТекущаяСтрока)
+876  	
+877  	ТекущиеДанные  = ТаблицаКонтактов.НайтиПоИдентификатору(ТекущаяСтрока);
+878  	ТаблицаАдресов = ВзаимодействияВызовСервера.ПолучитьАдресаЭлектроннойПочтыКонтакта(ТекущиеДанные.Контакт,Истина);
+879  	
+880  	Если (Не НеИзменятьПредставлениеПриИзмененииКонтакта) ИЛИ ПустаяСтрока(ТекущиеДанные.Представление) Тогда
+881  		ТекущиеДанные.Представление = Строка(ТекущиеДанные.Контакт);
+882  	КонецЕсли;
+883  	ЗаполнитьТаблицуАдресовИзКоллекции(ТекущиеДанные, ТаблицаАдресов);
+884  	
+885  	ОпределитьДоступностьИзмененияДляКонтактов();
+886  
+887  КонецПроцедуры</code></pre>
+    <dl><dt>Ревизия БСП</dt><dd><code>035b75185e5d263a0b714388152d13823544cd86</code></dd><dt>BSL SHA-256</dt><dd><code>c1b4dbee56656570123525e86b402396864c94da9cad2fcbafbf8f54aa9ecce6</code></dd><dt>XML SHA-256</dt><dd><code>ccfd695abbc9a0bdbcfba4b01a7da333a9e38861027f967aa05b718d3c40b50e</code></dd></dl>
+    <p class="muted">Прежняя оценка сверена с неизменившимися BSL, XML и диагностикой в свежей выдаче.</p>
+  </details>
+</article>
+</section>
+<section id="scope">
+  <h2>Границы и оставшаяся работа</h2>
+  <ul>
+    <li><strong>Обёртки и динамика.</strong> Вызов из клиентской обёртки требует проследить синхронную цепочку с контекстом события. Динамические привязки, несколько владельцев события и неоднозначные объявления пропускаются. Одинаковый тип формы не доказывает идентичность экземпляра у алиаса или результата <code>ПолучитьФорму</code>.</li>
+    <li><strong>Скрытые RPC.</strong> #46 также охватывает изменения отдельных свойств, которые инициируют серверный запрос. Разрешение имени свойства сообщает член типа. Для такой проверки нужны контракты операций чтения и записи и сведения о контексте исполнения. <a href="https://github.com/artbear/stat-analyse-bsl-sonar/issues/46">Требование исходного #46</a></li>
+    <li><strong>Закрытие приложения.</strong> Для <code>ПередЗакрытием</code> и <code>ПриЗакрытии</code> при <code>ЗавершениеРаботы = Истина</code> Синтакс-помощник запрещает любые серверные вызовы. Для проверки нужно установить достижимость вызова при этом значении параметра. <code>ПриОткрытии</code> такого контракта не содержит. <a href="https://github.com/1c-syntax/bsl-language-server/issues/545">Upstream #545</a></li>
+  </ul>
+  <details class="boundary">
+  <summary>Вызов через клиентскую обёртку в ПослеЗаписи</summary>
+  <p><strong>Пропуск за границей реализации.</strong> Обработчик ПослеЗаписи синхронно вызывает клиентскую процедуру ОбновитьСтатус. Для уже идентифицированной доверенности при изменении признака подписания на Истина она вызывает ПрочитатьСостояниеВДругомРеестре. Метод имеет &amp;НаСервере и меняет элементы текущей формы. Цепочка нарушает ограничение на пути с выполненными условиями и отсутствует в прямой выдаче. <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L162">Вызов, строка 162</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form.xml#L147">Привязка, строка 147</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L3723">Клиентская обёртка</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L3736">Вызов на сервер</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%9C%D0%B0%D1%88%D0%B8%D0%BD%D0%BE%D1%87%D0%B8%D1%82%D0%B0%D0%B5%D0%BC%D1%8B%D0%B5%D0%94%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BD%D0%BE%D1%81%D1%82%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L3629">Серверное объявление</a></p>
+  <p class="muted">src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаЭлемента/Ext/Form/Module.bsl</p>
+  <pre><code>&lt;Event name=&quot;AfterWrite&quot;&gt;ПослеЗаписи&lt;/Event&gt;</code></pre><pre><code>158  &amp;НаКлиенте
+159  Процедура ПослеЗаписи(ПараметрыЗаписи)
+160  	
+161  	ОповеститьОЗаписи();
+162  	ОбновитьСтатус();
+163  	
+164  	// СтандартныеПодсистемы.ПодключаемыеКоманды
+165  	ПодключаемыеКомандыКлиент.ПослеЗаписи(ЭтотОбъект, Объект, ПараметрыЗаписи);
+…
+3722  &amp;НаКлиенте
+3723  Процедура ОбновитьСтатус(НаправитьЗапросВРР = Ложь)
+3724  	
+3725  	Если Не Параметры.Ключ.Пустая() Тогда
+3726  		
+3727  		ДанныеСостояния = ОбновитьСтатусИПрочитатьСостояние(Объект.Ссылка, Объект.РегистрироватьВРеестре И НаправитьЗапросВРР);
+3728  		
+3729  		ТребуетсяОбновлениеДекораций = ТехническийСтатус &lt;&gt; ДанныеСостояния.ТехническийСтатус;
+…
+3733  		Если Подписана &lt;&gt; ДанныеСостояния.Подписана Тогда
+3734  			Подписана = ДанныеСостояния.Подписана;
+3735  			Если Подписана Тогда
+3736  				ПрочитатьСостояниеВДругомРеестре();
+3737  			КонецЕсли;
+…
+3628  &amp;НаСервере
+3629  Процедура ПрочитатьСостояниеВДругомРеестре(ПриЧтенииНаСервере = Ложь)
+3630  	
+3631  	Элементы.ГруппаРегистрацияВДругомРеестре.Видимость = Ложь;
+3632  	Элементы.ГруппаСтатусВДругомРеестре.Видимость = Ложь;
+3633  	Элементы.РегистрироватьВДругомРеестре.Доступность = ЕстьПравоРедактировать;</code></pre>
+</details><details class="boundary">
+  <summary>Внеконтекстная проверка в ПередЗаписью</summary>
+  <p><strong>Корректное отсутствие замечания.</strong> ПередЗаписью этой формы проверяет уникальность идентификатора для формул. Вызов передаёт три явных параметра в &amp;НаСервереБезКонтекста. Синтакс-помощник ограничивает серверный вызов с контекстом формы, поэтому такой вызов проходит проверку. <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%92%D0%B8%D0%B4%D1%8B%D0%9A%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%BD%D0%BE%D0%B9%D0%98%D0%BD%D1%84%D0%BE%D1%80%D0%BC%D0%B0%D1%86%D0%B8%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L152">Вызов, строка 152</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%92%D0%B8%D0%B4%D1%8B%D0%9A%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%BD%D0%BE%D0%B9%D0%98%D0%BD%D1%84%D0%BE%D1%80%D0%BC%D0%B0%D1%86%D0%B8%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form.xml#L11">Привязка, строка 11</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/Catalogs/%D0%92%D0%B8%D0%B4%D1%8B%D0%9A%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%BD%D0%BE%D0%B9%D0%98%D0%BD%D1%84%D0%BE%D1%80%D0%BC%D0%B0%D1%86%D0%B8%D0%B8/Forms/%D0%A4%D0%BE%D1%80%D0%BC%D0%B0%D0%AD%D0%BB%D0%B5%D0%BC%D0%B5%D0%BD%D1%82%D0%B0/Ext/Form/Module.bsl#L595">Внеконтекстное объявление</a></p>
+  <p class="muted">src/cf/Catalogs/ВидыКонтактнойИнформации/Forms/ФормаЭлемента/Ext/Form/Module.bsl</p>
+  <pre><code>&lt;Event name=&quot;BeforeWrite&quot;&gt;ПередЗаписью&lt;/Event&gt;</code></pre><pre><code>148  	Если НЕ ПараметрыЗаписи.Свойство(&quot;КогдаИдентификаторДляФормулУжеИспользуется&quot;)
+149  		И ЗначениеЗаполнено(Объект.ИдентификаторДляФормул) Тогда
+150  		// Заполнение идентификатора для формул
+151  		// и проверка есть ли свойство с тем же наименованием.
+152  		ТекстВопроса = ИдентификаторДляФормулУжеИспользуется(
+153  			Объект.ИдентификаторДляФормул, Объект.Ссылка, Объект.Родитель);
+154  		
+155  		Если ЗначениеЗаполнено(ТекстВопроса) Тогда
+…
+594  &amp;НаСервереБезКонтекста
+595  Функция ИдентификаторДляФормулУжеИспользуется(Знач ИдентификаторДляФормул, Знач ТекущийВидКонтактнойИнформации, Знач Родитель)
+596  	
+597  	ПроверочныйИдентификатор = Справочники.ВидыКонтактнойИнформации.ИдентификаторДляФормул(ИдентификаторДляФормул);
+598  	Если ВРег(ИдентификаторДляФормул) &lt;&gt; ВРег(ПроверочныйИдентификатор) Тогда</code></pre>
+</details><details class="boundary">
+  <summary>ПриЗакрытии с проверкой завершения работы</summary>
+  <p><strong>Корректное отсутствие замечания.</strong> При завершении работы обработчик выходит до серверного вызова. Вызов на строке 72 относится к закрытию отдельной формы. Безусловная проверка OnClose дала бы ложное срабатывание на этом месте. <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/DataProcessors/%D0%98%D0%BD%D1%82%D0%B5%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%B2%D0%BD%D0%BE%D0%B5%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5%D0%92%D1%8B%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8/Forms/%D0%A1%D0%BE%D1%81%D1%82%D0%B0%D0%B2%D0%92%D1%8B%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8/Ext/Form/Module.bsl#L72">Вызов, строка 72</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/DataProcessors/%D0%98%D0%BD%D1%82%D0%B5%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%B2%D0%BD%D0%BE%D0%B5%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5%D0%92%D1%8B%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8/Forms/%D0%A1%D0%BE%D1%81%D1%82%D0%B0%D0%B2%D0%92%D1%8B%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8/Ext/Form.xml#L79">Привязка, строка 79</a></p>
+  <p class="muted">src/cf/DataProcessors/ИнтерактивноеИзменениеВыгрузки/Forms/СоставВыгрузки/Ext/Form/Module.bsl</p>
+  <pre><code>&lt;Event name=&quot;OnClose&quot;&gt;ПриЗакрытии&lt;/Event&gt;</code></pre><pre><code>67  &amp;НаКлиенте
+68  Процедура ПриЗакрытии(ЗавершениеРаботы)
+69  	Если ЗавершениеРаботы Тогда
+70  		Возврат;
+71  	КонецЕсли;
+72  	ПриЗакрытииНаСервере();
+73  КонецПроцедуры</code></pre>
+</details><details class="boundary">
+  <summary>ПередЗакрытием без явной проверки завершения</summary>
+  <p><strong>Условный сценарий за границей реализации.</strong> Серверная функция вычисляет адрес настроек, когда форма модифицирована и выполняется в мобильном клиенте. Обработчик не проверяет ЗавершениеРаботы. При истинном параметре и выполнении условий этой ветки действовал бы запрет из #545. Наблюдение получено по исходнику. Для подтверждения срабатывания платформы нужен запуск соответствующего сценария. <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/DataProcessors/%D0%9F%D0%BE%D0%B8%D1%81%D0%BA%D0%98%D0%A3%D0%B4%D0%B0%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%D0%94%D1%83%D0%B1%D0%BB%D0%B5%D0%B9/Forms/%D0%9F%D1%80%D0%B0%D0%B2%D0%B8%D0%BB%D0%B0%D0%9E%D1%82%D0%B1%D0%BE%D1%80%D0%B0/Ext/Form/Module.bsl#L54">Вызов, строка 54</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/DataProcessors/%D0%9F%D0%BE%D0%B8%D1%81%D0%BA%D0%98%D0%A3%D0%B4%D0%B0%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%D0%94%D1%83%D0%B1%D0%BB%D0%B5%D0%B9/Forms/%D0%9F%D1%80%D0%B0%D0%B2%D0%B8%D0%BB%D0%B0%D0%9E%D1%82%D0%B1%D0%BE%D1%80%D0%B0/Ext/Form.xml#L70">Привязка, строка 70</a> · <a href="https://github.com/1c-syntax/ssl_3_1/blob/035b75185e5d263a0b714388152d13823544cd86/src/cf/DataProcessors/%D0%9F%D0%BE%D0%B8%D1%81%D0%BA%D0%98%D0%A3%D0%B4%D0%B0%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%D0%94%D1%83%D0%B1%D0%BB%D0%B5%D0%B9/Forms/%D0%9F%D1%80%D0%B0%D0%B2%D0%B8%D0%BB%D0%B0%D0%9E%D1%82%D0%B1%D0%BE%D1%80%D0%B0/Ext/Form/Module.bsl#L79">Контекстное серверное объявление</a></p>
+  <p class="muted">src/cf/DataProcessors/ПоискИУдалениеДублей/Forms/ПравилаОтбора/Ext/Form/Module.bsl</p>
+  <pre><code>&lt;Event name=&quot;BeforeClose&quot;&gt;ПередЗакрытием&lt;/Event&gt;</code></pre><pre><code>50  &amp;НаКлиенте
+51  Процедура ПередЗакрытием(Отказ, ЗавершениеРаботы, ТекстПредупреждения, СтандартнаяОбработка)
+52  	
+53  	Если Модифицированность И ЭтоМобильныйКлиент Тогда
+54  		ОповеститьОВыборе(АдресНастроекКомпоновщикаОтбора());
+55  	КонецЕсли;
+56  	
+57  КонецПроцедуры
+…
+78  &amp;НаСервере
+79  Функция АдресНастроекКомпоновщикаОтбора()
+80  	Возврат ПоместитьВоВременноеХранилище(КомпоновщикПредварительногоОтбора.Настройки, ИдентификаторОсновнойФормы)
+81  КонецФункции</code></pre>
+</details>
+  <p>Ограничение для событий подтверждено справкой и исходниками. В этом продолжении проверена статическая диагностика на Java и БСП. Для спорного пути при завершении приложения статическая оценка требует подтверждения исполнением на платформе.</p>
+</section>
+<section id="artifacts"><h2>Проверочные данные</h2><p>Выдача и существенные фрагменты журналов встроены в файл. Пути внутри JSON приведены к корню БСП. JSON Pointer и SHA-256 относятся к оригиналу.</p><details id="raw-base"><summary>Выдача base. Все замечания и указатели исходного JSON</summary><pre><code>{
+  &quot;revision&quot;: &quot;260bd654243855d7f9c040abfbad6a08559bbe65&quot;,
+  &quot;jarSha256&quot;: &quot;04e2c3437eb231ec9693b9513b891b7466d185ebc16ae9117386dc92f368e8c6&quot;,
+  &quot;configSha256&quot;: &quot;b12f866be12c83178b7593f6733b4c65d074fb7a617e21b31af5defdaf7f7fda&quot;,
+  &quot;dispatchedUtc&quot;: &quot;2026-11-27T23:15:54.7186198+00:00&quot;,
+  &quot;finishedUtc&quot;: &quot;2026-11-27T23:18:38.8302305+00:00&quot;,
+  &quot;exitCode&quot;: 0,
+  &quot;fileCount&quot;: 2254,
+  &quot;reportSha256&quot;: &quot;5b7c843c2e295480e478eb3fb48341bdb14127e9a7829cdd646603cb08e93fec&quot;,
+  &quot;findings&quot;: [
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1965/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.СертификатыКлючейЭлектроннойПодписиИШифрования.Form.ДобавлениеСертификатовДляШифрования&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура \&quot;ЗаполнитьОписаниеДанныхСертификатаНаСервере\&quot; выполняется на сервере, что может привести к проблемам.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 77,
+            &quot;line&quot;: 143
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 143
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2022/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.Файлы.Form.Файлы&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура \&quot;ОбновитьИСохранитьПараметрыСпискаФайлов\&quot; выполняется на сервере, что может привести к проблемам.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 43,
+            &quot;line&quot;: 1311
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 1311
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    }
+  ]
+}</code></pre></details>
+<details id="raw-previous"><summary>Выдача previous. Все замечания и указатели исходного JSON</summary><pre><code>{
+  &quot;revision&quot;: &quot;f1adfd3ecbbada24b466ed28186679ebdb95b89f&quot;,
+  &quot;jarSha256&quot;: &quot;d3f116995f97aeec8e2c48b43b7ce974055ee2063968ff5f472807d8158fb5b4&quot;,
+  &quot;configSha256&quot;: &quot;b12f866be12c83178b7593f6733b4c65d074fb7a617e21b31af5defdaf7f7fda&quot;,
+  &quot;dispatchedUtc&quot;: &quot;2026-11-27T23:54:07.9733867+00:00&quot;,
+  &quot;finishedUtc&quot;: &quot;2026-11-27T23:58:36.3011002+00:00&quot;,
+  &quot;exitCode&quot;: 0,
+  &quot;fileCount&quot;: 2254,
+  &quot;reportSha256&quot;: &quot;e22f3812617703b89bc945114d2ed03bcf5f7520723c7ae64954a73471fede17&quot;,
+  &quot;findings&quot;: [
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/660/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;InformationRegister.СнимкиОтчетов.Form.ФормаСписка&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeDeleteRow запрещает контекстный серверный вызов метода формы \&quot;УдалитьСнимкиОтчетовНаСервере\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 51,
+            &quot;line&quot;: 302
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 1,
+            &quot;line&quot;: 302
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1840/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.МашиночитаемыеДоверенности.Form.ФормаВводаПолномочий&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeDeleteRow запрещает контекстный серверный вызов метода формы \&quot;СнятьОтметкуСтроки\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 94,
+            &quot;line&quot;: 228
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 1,
+            &quot;line&quot;: 228
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1865/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.НастройкиОтправкиВГосключ.Form.ФормаЭлемента&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeWrite запрещает контекстный серверный вызов метода формы \&quot;УстановитьАвтоНаименование\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 30,
+            &quot;line&quot;: 85
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 85
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1965/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.СертификатыКлючейЭлектроннойПодписиИШифрования.Form.ДобавлениеСертификатовДляШифрования&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура \&quot;ЗаполнитьОписаниеДанныхСертификатаНаСервере\&quot; выполняется на сервере, что может привести к проблемам.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 77,
+            &quot;line&quot;: 143
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 143
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2022/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.Файлы.Form.Файлы&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура \&quot;ОбновитьИСохранитьПараметрыСпискаФайлов\&quot; выполняется на сервере, что может привести к проблемам.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 43,
+            &quot;line&quot;: 1311
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 1311
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2033/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.ШаблоныАнкет.Form.ФормаСписка&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeAddRow запрещает контекстный серверный вызов метода формы \&quot;ВыполнитьКопированиеЭлемента\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 74,
+            &quot;line&quot;: 20
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 24,
+            &quot;line&quot;: 20
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2230/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/CommonForms/УточнениеКонтактов/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;CommonForm.УточнениеКонтактов&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие ChoiceProcessing запрещает контекстный серверный вызов метода формы \&quot;ЗаполнитьАдресаКонтакта\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 67,
+            &quot;line&quot;: 172
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 3,
+            &quot;line&quot;: 172
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    }
+  ]
+}</code></pre></details>
+<details id="raw-final"><summary>Выдача final. Все замечания и указатели исходного JSON</summary><pre><code>{
+  &quot;revision&quot;: &quot;95f39618d857a7c1e9dab81fdd5d909679e56480&quot;,
+  &quot;jarSha256&quot;: &quot;7c4c9320d76e283802be11876d94a7608d60d55b662523cd4f8408a20245fd20&quot;,
+  &quot;configSha256&quot;: &quot;b12f866be12c83178b7593f6733b4c65d074fb7a617e21b31af5defdaf7f7fda&quot;,
+  &quot;dispatchedUtc&quot;: &quot;2026-11-28T15:20:53.4832531+00:00&quot;,
+  &quot;finishedUtc&quot;: &quot;2026-11-28T15:26:16.2666565+00:00&quot;,
+  &quot;exitCode&quot;: 0,
+  &quot;fileCount&quot;: 2254,
+  &quot;reportSha256&quot;: &quot;a23e1f3fa8c7d0ec701c07565836df9dfc2cf4f66eae49f614bdc4466532133c&quot;,
+  &quot;findings&quot;: [
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/660/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;InformationRegister.СнимкиОтчетов.Form.ФормаСписка&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeDeleteRow запрещает контекстный серверный вызов метода формы \&quot;УдалитьСнимкиОтчетовНаСервере\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 51,
+            &quot;line&quot;: 302
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 1,
+            &quot;line&quot;: 302
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1840/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.МашиночитаемыеДоверенности.Form.ФормаВводаПолномочий&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeDeleteRow запрещает контекстный серверный вызов метода формы \&quot;СнятьОтметкуСтроки\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 94,
+            &quot;line&quot;: 228
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 1,
+            &quot;line&quot;: 228
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1865/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.НастройкиОтправкиВГосключ.Form.ФормаЭлемента&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeWrite запрещает контекстный серверный вызов метода формы \&quot;УстановитьАвтоНаименование\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 30,
+            &quot;line&quot;: 85
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 85
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/1965/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.СертификатыКлючейЭлектроннойПодписиИШифрования.Form.ДобавлениеСертификатовДляШифрования&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура \&quot;ЗаполнитьОписаниеДанныхСертификатаНаСервере\&quot; выполняется на сервере, что может привести к проблемам.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 77,
+            &quot;line&quot;: 143
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 143
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2022/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.Файлы.Form.Файлы&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;В событиях ПриАктивизацииСтроки и НачалоВыбора не должно быть вызовов серверных процедур. Процедура \&quot;ОбновитьИСохранитьПараметрыСпискаФайлов\&quot; выполняется на сервере, что может привести к проблемам.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 43,
+            &quot;line&quot;: 1311
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 2,
+            &quot;line&quot;: 1311
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2033/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;Catalog.ШаблоныАнкет.Form.ФормаСписка&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие BeforeAddRow запрещает контекстный серверный вызов метода формы \&quot;ВыполнитьКопированиеЭлемента\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 74,
+            &quot;line&quot;: 20
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 24,
+            &quot;line&quot;: 20
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    },
+    {
+      &quot;jsonPointer&quot;: &quot;/fileinfos/2230/diagnostics/0&quot;,
+      &quot;path&quot;: &quot;src/cf/CommonForms/УточнениеКонтактов/Ext/Form/Module.bsl&quot;,
+      &quot;mdoRef&quot;: &quot;CommonForm.УточнениеКонтактов&quot;,
+      &quot;diagnostic&quot;: {
+        &quot;code&quot;: &quot;ServerCallsInFormEvents&quot;,
+        &quot;codeDescription&quot;: {
+          &quot;href&quot;: &quot;https://1c-syntax.github.io/bsl-language-server/diagnostics/ServerCallsInFormEvents&quot;
+        },
+        &quot;data&quot;: null,
+        &quot;message&quot;: &quot;Событие ChoiceProcessing запрещает контекстный серверный вызов метода формы \&quot;ЗаполнитьАдресаКонтакта\&quot;.&quot;,
+        &quot;range&quot;: {
+          &quot;end&quot;: {
+            &quot;character&quot;: 67,
+            &quot;line&quot;: 172
+          },
+          &quot;start&quot;: {
+            &quot;character&quot;: 3,
+            &quot;line&quot;: 172
+          }
+        },
+        &quot;relatedInformation&quot;: null,
+        &quot;severity&quot;: &quot;Error&quot;,
+        &quot;source&quot;: &quot;bsl-language-server&quot;,
+        &quot;tags&quot;: []
+      }
+    }
+  ]
+}</code></pre></details>
+<details id="config-receipt"><summary>Конфигурация ONLY с переносимыми путями</summary><pre><code>{
+  &quot;language&quot;: &quot;RU&quot;,
+  &quot;configurationRoot&quot;: &quot;&lt;ssl checkout&gt;/src/cf&quot;,
+  &quot;excludePaths&quot;: [],
+  &quot;v8platform&quot;: {
+    &quot;binPath&quot;: &quot;&lt;platform 8.3.27.1786&gt;/bin&quot;,
+    &quot;enabled&quot;: true
+  },
+  &quot;diagnostics&quot;: {
+    &quot;skipSupport&quot;: &quot;never&quot;,
+    &quot;parameters&quot;: {
+      &quot;ServerCallsInFormEvents&quot;: true
+    },
+    &quot;mode&quot;: &quot;ONLY&quot;
+  }
+}</code></pre></details>
+<details id="hbk-receipt"><summary>SHA-256 пакетов Синтакс-помощника для БСП</summary><pre><code>{
+  &quot;shcntx_ru.hbk&quot;: &quot;8ecc1f24509d1fab9559f6396d231970eec799847abc173de6b6c0e07c168134&quot;,
+  &quot;shcntx_root.hbk&quot;: &quot;8e04886c53094fc176345a72f13d8be042bef22e386e7d97ab8e0edfd08ef0a9&quot;
+}</code></pre></details>
+<details id="comparison-receipt"><summary>Сравнение результатов и количество обработанных файлов</summary><pre><code>{
+  &quot;sslSha&quot;: &quot;035b75185e5d263a0b714388152d13823544cd86&quot;,
+  &quot;files&quot;: 2254,
+  &quot;filesWithMetadataAndMetrics&quot;: 2254,
+  &quot;formModules&quot;: 866,
+  &quot;runCounts&quot;: {
+    &quot;base&quot;: 2,
+    &quot;previous&quot;: 7,
+    &quot;final&quot;: 7
+  },
+  &quot;comparisons&quot;: {
+    &quot;base-to-previous&quot;: {
+      &quot;preserved&quot;: [
+        &quot;src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl:144:3&quot;,
+        &quot;src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl:1312:3&quot;
+      ],
+      &quot;added&quot;: [
+        &quot;src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form/Module.bsl:229:2&quot;,
+        &quot;src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form/Module.bsl:86:3&quot;,
+        &quot;src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form/Module.bsl:21:25&quot;,
+        &quot;src/cf/CommonForms/УточнениеКонтактов/Ext/Form/Module.bsl:173:4&quot;,
+        &quot;src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form/Module.bsl:303:2&quot;
+      ],
+      &quot;removed&quot;: [],
+      &quot;changed&quot;: []
+    },
+    &quot;base-to-final&quot;: {
+      &quot;preserved&quot;: [
+        &quot;src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl:144:3&quot;,
+        &quot;src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl:1312:3&quot;
+      ],
+      &quot;added&quot;: [
+        &quot;src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form/Module.bsl:229:2&quot;,
+        &quot;src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form/Module.bsl:86:3&quot;,
+        &quot;src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form/Module.bsl:21:25&quot;,
+        &quot;src/cf/CommonForms/УточнениеКонтактов/Ext/Form/Module.bsl:173:4&quot;,
+        &quot;src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form/Module.bsl:303:2&quot;
+      ],
+      &quot;removed&quot;: [],
+      &quot;changed&quot;: []
+    },
+    &quot;previous-to-final&quot;: {
+      &quot;preserved&quot;: [
+        &quot;src/cf/Catalogs/МашиночитаемыеДоверенности/Forms/ФормаВводаПолномочий/Ext/Form/Module.bsl:229:2&quot;,
+        &quot;src/cf/Catalogs/НастройкиОтправкиВГосключ/Forms/ФормаЭлемента/Ext/Form/Module.bsl:86:3&quot;,
+        &quot;src/cf/Catalogs/СертификатыКлючейЭлектроннойПодписиИШифрования/Forms/ДобавлениеСертификатовДляШифрования/Ext/Form/Module.bsl:144:3&quot;,
+        &quot;src/cf/Catalogs/Файлы/Forms/Файлы/Ext/Form/Module.bsl:1312:3&quot;,
+        &quot;src/cf/Catalogs/ШаблоныАнкет/Forms/ФормаСписка/Ext/Form/Module.bsl:21:25&quot;,
+        &quot;src/cf/CommonForms/УточнениеКонтактов/Ext/Form/Module.bsl:173:4&quot;,
+        &quot;src/cf/InformationRegisters/СнимкиОтчетов/Forms/ФормаСписка/Ext/Form/Module.bsl:303:2&quot;
+      ],
+      &quot;added&quot;: [],
+      &quot;removed&quot;: [],
+      &quot;changed&quot;: []
+    }
+  }
+}</code></pre></details>
+<details id="corpus-log-receipt"><summary>Фрагменты журнала анализа на проверенной ревизии</summary><pre><code>2026-11-28T18:21:24.372+03:00  INFO 22060 --- [BSL Language Server] [-types-warmup-1] _.b.l.t.r.PlatformContextProviderFactory : Loaded 2421 platform contexts from 1C syntax helper
+2026-11-28T18:23:43.334+03:00  INFO 22060 --- [BSL Language Server] [vent-listener-1] c.g._.b.l.t.r.ConfigurationTypesProvider : Configuration types of ssl_3_1/src/cf registered in 1309 ms: 10403 metadata objects
+Analyzing files... 100% [======================] 2254/2254 (0:00:20 / 0:00:00) </code></pre></details>
+<details id="check-receipt"><summary>Офисный Gradle check и сводка JUnit</summary><pre><code>{
+  &quot;revision&quot;: &quot;95f39618d857a7c1e9dab81fdd5d909679e56480&quot;,
+  &quot;arguments&quot;: [
+    &quot;/d&quot;,
+    &quot;/c&quot;,
+    &quot;gradlew.bat&quot;,
+    &quot;--no-daemon&quot;,
+    &quot;--console=plain&quot;,
+    &quot;--max-workers=2&quot;,
+    &quot;--no-parallel&quot;,
+    &quot;-PmaxParallelForks=1&quot;,
+    &quot;check&quot;
+  ],
+  &quot;dispatchedUtc&quot;: &quot;2026-11-28T15:20:51.1213153+00:00&quot;,
+  &quot;finishedUtc&quot;: &quot;2026-11-28T15:51:35.2639355+00:00&quot;,
+  &quot;exitCode&quot;: 0,
+  &quot;junit&quot;: {
+    &quot;suites&quot;: 831,
+    &quot;tests&quot;: 5884,
+    &quot;skipped&quot;: 103,
+    &quot;failures&quot;: 0,
+    &quot;errors&quot;: 0
+  },
+  &quot;gradle&quot;: &quot;BUILD SUCCESSFUL in 30m 43s&quot;
+}</code></pre></details>
+<details id="targeted-receipt"><summary>Целевая проверка и bootJar</summary><pre><code>{
+  &quot;revision&quot;: &quot;95f39618d857a7c1e9dab81fdd5d909679e56480&quot;,
+  &quot;arguments&quot;: [
+    &quot;/d&quot;,
+    &quot;/c&quot;,
+    &quot;gradlew.bat&quot;,
+    &quot;--no-daemon&quot;,
+    &quot;--console=plain&quot;,
+    &quot;--max-workers=2&quot;,
+    &quot;--no-parallel&quot;,
+    &quot;-PmaxParallelForks=1&quot;,
+    &quot;test&quot;,
+    &quot;--rerun&quot;,
+    &quot;--tests&quot;,
+    &quot;*ServerCallsInFormEventsDiagnosticTest&quot;,
+    &quot;bootJar&quot;
+  ],
+  &quot;dispatchedUtc&quot;: &quot;2026-11-28T15:18:43.5290496+00:00&quot;,
+  &quot;finishedUtc&quot;: &quot;2026-11-28T15:20:21.9035724+00:00&quot;,
+  &quot;exitCode&quot;: 0,
+  &quot;junit&quot;: {
+    &quot;tests&quot;: &quot;15&quot;,
+    &quot;skipped&quot;: &quot;0&quot;,
+    &quot;failures&quot;: &quot;0&quot;,
+    &quot;errors&quot;: &quot;0&quot;
+  },
+  &quot;gradle&quot;: &quot;BUILD SUCCESSFUL in 1m 37s&quot;
+}</code></pre></details>
+<details id="pr-precommit"><summary>Gradle precommit на точном head PR</summary><pre><code>{
+  &quot;revision&quot;: &quot;1a5bc2c453f9dfb545b121c3add69a726301dbf6&quot;,
+  &quot;arguments&quot;: [
+    &quot;/d&quot;,
+    &quot;/c&quot;,
+    &quot;gradlew.bat&quot;,
+    &quot;--no-daemon&quot;,
+    &quot;--console=plain&quot;,
+    &quot;--max-workers=2&quot;,
+    &quot;--no-parallel&quot;,
+    &quot;-PmaxParallelForks=1&quot;,
+    &quot;precommit&quot;
+  ],
+  &quot;dispatchedUtc&quot;: &quot;2026-11-30T20:08:38.8334038+00:00&quot;,
+  &quot;finishedUtc&quot;: &quot;2026-11-30T20:11:07.2577157+00:00&quot;,
+  &quot;exitCode&quot;: 0,
+  &quot;cleanCheckout&quot;: false,
+  &quot;generatedFileCount&quot;: 5,
+  &quot;generatedInPr&quot;: [],
+  &quot;gradle&quot;: [
+    &quot;&gt; Task :spotlessInternalRegisterDependencies&quot;,
+    &quot;&gt; Task :generateEffectiveLombokConfig&quot;,
+    &quot;&gt; Task :spotlessJava&quot;,
+    &quot;&gt; Task :compileJava&quot;,
+    &quot;&gt; Task :classes&quot;,
+    &quot;&gt; Task :generateDiagnosticDocs&quot;,
+    &quot;&gt; Task :updateDiagnosticDocs&quot;,
+    &quot;&gt; Task :updateDiagnosticsIndex&quot;,
+    &quot;&gt; Task :updateJsonSchema&quot;,
+    &quot;&gt; Task :spotlessJavaApply&quot;,
+    &quot;&gt; Task :spotlessApply&quot;,
+    &quot;&gt; Task :updateLicenses&quot;,
+    &quot;&gt; Task :precommit&quot;,
+    &quot;BUILD SUCCESSFUL in 2m 27s&quot;
+  ],
+  &quot;prSummary&quot;: &quot;На head PR `1a5bc2c45` офисный `gradlew precommit` завершился успешно. Генератор обновил пять файлов вне диффа правила в проверочном клоне.&quot;
+}</code></pre></details></section>
+</main></body></html>
